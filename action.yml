@@ -1,5 +1,5 @@
 name: "NoctHost ephemeral server"
-description: "Start a cloud server for the length of a job (Vultr, Hetzner, DigitalOcean, Linode) and destroy it when the job ends."
+description: "Start a cloud server for the length of a job (Vultr, Hetzner, DigitalOcean, Linode, NoctHost Cloud) and destroy it when the job ends."
 author: "NoctHost"
 branding:
   icon: "server"
@@ -38,13 +38,29 @@ inputs:
     required: false
     default: "true"
   ssh-port:
-    description: "Port to check when wait-for-ssh is true."
+    description: "SSH port on a server with a public IPv4 (checked when wait-for-ssh is true). Servers without one use the NoctHost Cloud NAT port from the API."
     required: false
     default: "22"
   timeout:
     description: "Seconds to wait for the server to become active (and for SSH, if enabled)."
     required: false
     default: "600"
+  public-ipv4:
+    description: "NoctHost Cloud only (provider nocthost, nh-* plans): true for a dedicated public IPv4, false for SSH through a shared address and port. Empty uses the API default."
+    required: false
+    default: ""
+  ssh-password-login:
+    description: "true or false. false turns off root password login over SSH and needs ssh-key. Empty uses the API default."
+    required: false
+    default: ""
+  tags:
+    description: "Server tags, comma or newline separated (lowercase a-z 0-9 . _ : -, up to 10)."
+    required: false
+    default: ""
+  idempotency-key:
+    description: "Idempotency-Key for the create call. Default: a random UUID per run, reused on every retry so a dropped connection never creates a second server."
+    required: false
+    default: ""
   destroy:
     description: "Destroy the server in the post step, even if the job failed."
     required: false
@@ -52,13 +68,23 @@ inputs:
   api-url:
     description: "API base URL."
     required: false
-    default: "https://api.nocthost.com"
+    default: "https://api.nocthost.com/v1"
 
 outputs:
   server-id:
     description: "Id of the created server."
   ip:
-    description: "Public IPv4 address."
+    description: "Public IPv4 address (same as ipv4; empty for a server without a public IPv4, use ssh-host and ssh-port)."
+  ipv4:
+    description: "Public IPv4 address, empty if the server has none."
+  ipv6:
+    description: "IPv6 address, empty if none."
+  ssh-host:
+    description: "Host to SSH to: the public IPv4, else the shared NAT address, else the IPv6."
+  ssh-port:
+    description: "SSH port: the ssh-port input (22) for a public IPv4, the NAT port otherwise."
+  ssh-command:
+    description: "Ready SSH command, for example ssh -p 20022 root@198.51.100.7."
   password:
     description: "Generated root password (masked in logs)."
 
