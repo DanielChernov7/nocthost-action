@@ -20,6 +20,9 @@ async function run() {
         return L.info(`Server ${id} is already being destroyed`);
       }
       L.info(`Destroy attempt ${i} failed: ${e.message}`);
+      if (!L.isTransient(e)) {
+        return L.fail(`Could not destroy server ${id}: ${e.message}`);
+      }
       if (i < 5) await L.sleep(e.retryAfter !== undefined ? e.retryAfter : (Number(process.env.NOCTHOST_DESTROY_BACKOFF_MS) || 5000) * i);
     }
   }
