@@ -59,6 +59,10 @@ const api = http.createServer((req, res) => {
     }
     if (req.method === "DELETE" && req.url === "/servers/srv_1") {
       if (scenario === "already") return send(409, { error: "Already being destroyed" });
+      if (scenario === "denied") return send(403, { error: "Forbidden", code: "forbidden" });
+      if (scenario === "flaky-delete" && calls.filter((c) => c.m === "DELETE").length < 3) {
+        return send(503, { error: "Busy, retry", code: "busy" }, { "Retry-After": "0" });
+      }
       return send(202, { ok: true });
     }
     send(404, { error: "not found" });
@@ -260,6 +264,26 @@ function unitTests() {
     assert.strictEqual(calls.filter((c) => c.m === "DELETE").length, 1);
   }
 
-  console.log("ok: unit helpers, idempotent create retries, poll tolerance, NAT/IPv6 outputs, fail-fast statuses, destroy");
+  // 8. A permanent destroy error fails at once instead of burning five attempts.
+  reset("denied");
+  {
+    const { env } = freshEnv(base);
+    const { code, stdout } = await runStep("post.js", { ...env, STATE_server_id: "srv_1" });
+    assert.strictEqual(code, 1);
+    assert.match(stdout, /Could not destroy server srv_1/);
+    assert.strictEqual(calls.filter((c) => c.m === "DELETE").length, 1);
+  }
+
+  // 9. Transient destroy errors keep their bounded retry path.
+  reset("flaky-delete");
+  {
+    const { env } = freshEnv(base);
+    const { code, stdout } = await runStep("post.js", { ...env, STATE_server_id: "srv_1" });
+    assert.strictEqual(code, 0, stdout);
+    assert.strictEqual(calls.filter((c) => c.m === "DELETE").length, 3);
+    assert.match(stdout, /Destroyed server srv_1/);
+  }
+
+  console.log("ok: unit helpers, idempotent create retries, poll tolerance, NAT/IPv6 outputs, fail-fast statuses, bounded destroy retries");
   api.close(); sshStub.close();
 })().catch((e) => { console.error(e); process.exit(1); });
